@@ -2,12 +2,14 @@
   "name": "my-invoice-app",
   "private": true,
   "version": "0.0.0",
+  "homepage": "https://AbdElshafyali.github.io/invo",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy": "vite build && gh-pages -d dist"
   },
   "dependencies": {
     "date-fns": "^3.6.0",
