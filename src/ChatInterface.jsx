@@ -1,10 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bot, Sparkles, Loader2, PieChart, Send, Image as ImageIcon } from 'lucide-react';
 
-// The Gemini calls are no longer needed here, they should be in your backend.
+// مهم جداً: استدعاءات Gemini AI (أو أي نموذج ذكاء اصطناعي تاني) المفروض مبتحصلش هنا في الفرونت إند مباشرة.
+// لازم تحصل في الباك إند (backend) بتاعك. ليه؟
+// 1. الأمان: عشان محدش يقدر يشوف الـ API Keys بتاعت Gemini.
+// 2. التحكم: الباك إند هو اللي بيقدر يتحكم في البيانات اللي بتتبعت لـ Gemini وبيفلترها بناءً على الـ tenant_id (معرف الشركة).
+// 3. المعالجة: الباك إند بيقدر يعالج الردود من Gemini قبل ما ترجع للفرونت إند، وممكن يخزنها في الـ PostgreSQL.
+
+// عشان كده، أي استدعاءات لـ Gemini هنا هنحولها إنها تكلم الباك إند الأول.
 // import { callGeminiChat, callGeminiAnalysis } from './gemini.js';
 
 const ChatInterface = ({ messages, setMessages, addInvoice, invoices, currentUser }) => {
+  const { t } = useTranslation();
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -16,44 +24,57 @@ const ChatInterface = ({ messages, setMessages, addInvoice, invoices, currentUse
   }, [messages, isTyping]);
 
   useEffect(() => {
-    // When the component unmounts, clean up any lingering blob URLs.
-    // This prevents them from being stored in localStorage and causing errors on the next load.
+    // الجزء ده مسؤول عن تنظيف الـ "blob URLs" المؤقتة للصور لما المكون بيتشال (unmounts).
+    // ده بيمنع إن الـ URLs دي تتخزن في الـ localStorage وتعمل مشاكل المرة الجاية.
+    // في حالة وجود باك إند، الصور دي بتترفع على خدمة تخزين سحابي زي S3 وبيتم تخزين الـ URL بتاعها بس في الـ PostgreSQL،
+    // فمش بنحتاج ننضف الـ blob URLs هنا.
     return () => {
       setMessages(prevMessages => 
         prevMessages.filter(msg => {
           if (msg.type === 'image' && msg.image && msg.image.startsWith('blob:')) {
-            URL.revokeObjectURL(msg.image); // Clean up the blob from memory
-            return false; // Remove this message from the array
+            URL.revokeObjectURL(msg.image); // بنمسح الـ blob من الذاكرة
+            return false; // بنشيل الرسالة دي من الـ array
           }
-          return true; // Keep all other messages
+          return true; // بنخلي كل الرسايل التانية زي ما هي
         })
       );
     };
-  }, [setMessages]); // `setMessages` is stable and won't cause re-renders.
+  }, [setMessages]); // الـ `setMessages` ده ثابت فمش هيسبب إعادة تحميل لا نهائية.
 
-  // This function can be adapted to call your backend for text-based chat
+  // الدالة دي اللي بتبعت الرسايل النصية لـ Gemini AI عن طريق الباك إند.
   const handleSend = async () => {
     if (!inputText.trim()) return;
     const userText = inputText;
     setMessages(prev => [...prev, { id: Date.now(), sender: 'user', text: userText, type: 'text' }]);
     setInputText('');
     
-    // TODO: Replace with a call to your backend chat endpoint if you have one
     setIsTyping(true);
+    // **ربط الـ Backend:**
+    // هنا المفروض بنعمل طلب (API call) للـ backend (مثلاً: POST /api/chat/send)
+    // وبنبعت فيه رسالة اليوزر (`userText`).
+    // الباك إند بيستقبل الرسالة دي، وبيجهزها، وبيبعتها لـ Gemini AI.
+    // مهم جداً: الباك إند هنا هو اللي هيكون مسؤول عن إنه يفلتر أي بيانات هيبعتها لـ Gemini AI
+    // عشان يتأكد إنها خاصة بشركة اليوزر الحالي (عن طريق الـ `tenant_id` بتاعه)
+    // عشان نضمن الخصوصية في نظام الـ SaaS.
+    // بعد ما Gemini AI بيرد، الباك إند بيرجع الرد ده للفرونت إند.
     // const reply = await callYourBackendChat(userText); 
-    const reply = "للأسف، لا أستطيع الرد على الرسائل النصية في الوقت الحالي.";
+    const reply = t('text_response_unavailable');
     setIsTyping(false);
     setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: reply, type: 'text' }]);
   };
 
-  // This function should also call your backend now
+  // الدالة دي المفروض بتعمل تحليل مالي للفواتير الموجودة باستخدام Gemini AI عن طريق الباك إند.
   const handleFinancialAnalysis = async () => {
     setIsAnalyzing(true);
-    setMessages(prev => [...prev, { id: Date.now(), sender: 'user', text: 'قم بعمل تحليل مالي للفواتير الحالية ✨', type: 'text' }]);
+    setMessages(prev => [...prev, { id: Date.now(), sender: 'user', text: t('financial_analysis_prompt'), type: 'text' }]);
     
-    // TODO: Replace with a call to your backend analysis endpoint
+    // **ربط الـ Backend:**
+    // هنا المفروض بنعمل طلب (API call) للـ backend (مثلاً: POST /api/analysis/financial)
+    // الباك إند بيستقبل الطلب ده، وبيجيب كل الفواتير الخاصة بالشركة دي من قاعدة بيانات الـ PostgreSQL (عن طريق الـ tenant_id).
+    // بعدين الباك إند بيستخدم Gemini AI عشان يعمل التحليل المالي على الفواتير دي.
+    // الرد بتاع Gemini AI (التحليل المالي) الباك إند بيرجعه هنا للفرونت إند عشان يتعرض لليوزر.
     // const analysis = await callYourBackendAnalysis(invoices);
-    const analysis = "ميزة التحليل المالي غير متوفرة حالياً، يرجى المحاولة لاحقاً.";
+    const analysis = t('financial_analysis_unavailable');
     setIsAnalyzing(false);
     setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: analysis, type: 'text' }]);
   };
@@ -62,54 +83,61 @@ const ChatInterface = ({ messages, setMessages, addInvoice, invoices, currentUse
     const file = e.target.files[0];
     if (!file) return;
 
-    // --- This is the new logic to match your ASP.NET backend ---
+    // --- دي بقى طريقة الربط مع الـ Backend بتاعك (سواء ASP.NET أو غيره) ---
 
-    // 1. Visually add the user's image to the chat right away
+    // 1. بنعرض الصورة اللي اليوزر رفعها فوراً في الشات عشان يحس إن فيه استجابة سريعة.
     const imageUrl = URL.createObjectURL(file);
     setMessages(prev => [...prev, { id: Date.now(), sender: 'user', image: imageUrl, type: 'image' }]);
     setIsTyping(true);
     
-    // 2. Prepare the data for the backend
+    // 2. بنجهز البيانات عشان نبعتها للـ Backend.
+    // الـ FormData بتسمح لنا نبعت ملفات في طلب الـ POST.
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', file); // هنا بنضيف الملف اللي اليوزر رفعه.
 
     try {
-      // 3. Send the file to your backend
-      const apiUrl = `${import.meta.env.VITE_API_URL}/Invoices/upload`;
+      // 3. بنبعت الملف ده للـ Backend بتاعك عن طريق API Call.
+      // الباك إند هو اللي بيستقبل الملف ده، بيقوم بتحليله باستخدام Gemini AI لاستخراج بيانات الفاتورة.
+      // بعد ما Gemini AI بيستخرج البيانات، الباك إند بيخزن البيانات دي في قاعدة بيانات PostgreSQL
+      // وبيضيف عليها الـ `tenant_id` عشان نعرف الفاتورة دي تابعة لأنهي شركة.
+      // بعد كده، الباك إند ممكن يرجع للفرونت إند رسالة تأكيد أو البيانات المستخرجة.
+      const apiUrl = `${import.meta.env.VITE_API_URL}/Invoices/upload`; // ده الـ endpoint في الباك إند اللي بيستقبل الفواتير.
       const response = await fetch(apiUrl, {
         method: 'POST',
         body: formData,
-        // Headers are not needed for multipart/form-data, fetch adds them automatically
+        // الـ Headers مش بنحتاجها هنا لما بنستخدم FormData، الـ fetch بيضيفها لوحده.
       });
 
       if (!response.ok) {
+        // لو الـ Backend رجّع خطأ (مثلاً: 400, 500)، بنرمي Exception.
         throw new Error(`Server error: ${response.statusText}`);
       }
 
+      // بنستقبل الرد من الـ Backend (غالباً بيكون JSON).
       const result = await response.json();
 
-      // 4. Show the backend's confirmation message
+      // 4. بنعرض رسالة التأكيد أو الرد من الـ Backend.
       setIsTyping(false);
       setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: result.message, type: 'text' }]);
 
     } catch (error) {
+      // لو حصل أي مشكلة في الاتصال بالباك إند أو الرد، بنعرض رسالة خطأ لليوزر.
       console.error("Error uploading file:", error);
       setIsTyping(false);
-      setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: 'عذراً، حدث خطأ أثناء رفع الصورة.', type: 'text' }]);
+      setMessages(prev => [...prev, { id: Date.now() + 1, sender: 'bot', text: t('image_upload_error'), type: 'text' }]);
     }
 
-    e.target.value = null; // Reset the file input
+    e.target.value = null; // بنصفر الـ input بتاع الملف عشان اليوزر يقدر يرفع ملف تاني.
   };
 
-  // The handleOptionClick function is no longer needed as the backend handles processing.
 
   return (
     <div className="flex flex-col h-full bg-white">
       <header className="bg-white border-b p-4 shadow-sm flex items-center justify-between">
-        <h2 className="font-bold text-gray-700 flex items-center gap-2"><Bot className="text-blue-600" /> المساعد الذكي</h2>
+        <h2 className="font-bold text-gray-700 flex items-center gap-2"><Bot className="text-blue-600" /> {t('chat_assistant')}</h2>
         <button onClick={handleFinancialAnalysis} disabled={isAnalyzing} className="flex items-center gap-2 text-xs md:text-sm bg-gradient-to-r from-indigo-500 to-pink-500 text-white px-4 py-2 rounded-full hover:shadow-lg transition-all disabled:opacity-50">
           {isAnalyzing ? <Loader2 size={16} className="animate-spin" /> : <PieChart size={16} />}
-          <span className="hidden md:inline">تحليل البيانات ✨</span>
+          <span className="hidden md:inline">{t('financial_analysis_button')}</span>
         </button>
       </header>
 
@@ -134,7 +162,7 @@ const ChatInterface = ({ messages, setMessages, addInvoice, invoices, currentUse
           <div className="flex justify-start w-full">
             <div className="flex flex-row gap-3">
               <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center shrink-0"><Loader2 size={18} className="text-indigo-600 animate-spin" /></div>
-              <div className="bg-white border border-gray-100 p-3 rounded-2xl rounded-tr-none shadow-sm flex items-center"><span className="text-gray-500 text-xs animate-pulse">يفكر...</span></div>
+              <div className="bg-white border border-gray-100 p-3 rounded-2xl rounded-tr-none shadow-sm flex items-center"><span className="text-gray-500 text-xs animate-pulse">{t('thinking')}</span></div>
             </div>
           </div>
         )}
@@ -144,7 +172,7 @@ const ChatInterface = ({ messages, setMessages, addInvoice, invoices, currentUse
       <div className="p-3 md:p-4 bg-white border-t">
         <div className="flex items-center gap-2 bg-gray-50 p-2 rounded-xl border border-gray-200 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
           <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept="image/*" className="hidden" />
-          <button onClick={() => fileInputRef.current?.click()} className="p-2 text-gray-500 hover:text-indigo-600 rounded-lg transition-colors" title="رفع صورة">
+          <button onClick={() => fileInputRef.current?.click()} className="p-2 text-gray-500 hover:text-indigo-600 rounded-lg transition-colors" title={t('upload_image_title')}>
             <ImageIcon size={20} />
           </button>
           <input
@@ -152,7 +180,7 @@ const ChatInterface = ({ messages, setMessages, addInvoice, invoices, currentUse
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder="اسألني عن الفواتير أو ارفع صورة..."
+            placeholder={t('chat_placeholder')}
             className="flex-1 bg-transparent border-none outline-none text-gray-700 px-2"
           />
           <button onClick={handleSend} disabled={!inputText.trim()} className={`p-2 rounded-lg transition-all ${inputText.trim() ? 'bg-indigo-600 text-white shadow-md' : 'bg-gray-200 text-gray-400'}`}>

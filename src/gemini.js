@@ -1,65 +1,51 @@
-const GEMINI_API_KEY = ""; // <-- ضع مفتاح API هنا
+// الملف ده بقى مجرد وسيط آمن بيكلم الـ Backend (الـ Serverless Function)
+// اللي عملناها في /api/gemini.js
+// دلوقتي الـ API Key في أمان تام في الباك إند، والفرونت إند مبقاش يعرف عنه أي حاجة.
 
-export const callGeminiVision = async (base64Image, invoiceType) => {
-  if (!GEMINI_API_KEY) return { amount: "0", date: "---", description: "يجب إضافة مفتاح API" };
-  
+// دالة عامة بتكلم الباك إند بتاعنا
+async function callOurBackend(action, payload) {
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${GEMINI_API_KEY}`, {
+    const response = await fetch('/api/gemini', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: `Analyze this image as a "${invoiceType}". Extract the total amount (with currency), the date (YYYY-MM-DD), and a very short description (max 5 words in Arabic). Return ONLY a raw JSON object (no markdown) with keys: "amount", "date", "description". If unclear, return "amount": "غير واضح", "date": "غير محدد".` },
-            { inlineData: { mimeType: "image/jpeg", data: base64Image } }
-          ]
-        }]
-      })
+      body: JSON.stringify({ action, payload }),
     });
-    const data = await response.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    const cleanText = text.replace(/```json|```/g, '').trim();
-    return JSON.parse(cleanText);
+
+    if (!response.ok) {
+      const errorData = await response.json();
+      // بنرجع شكل الخطأ عشان الـ UI يقدر يتعامل معاه
+      console.error(`API Error (${action}):`, errorData.error);
+      if (action === 'vision') {
+        return { amount: "---", date: new Date().toISOString().split('T')[0], description: "فشل التحليل" };
+      }
+      return `حدث خطأ في الخادم: ${errorData.error}`;
+    }
+
+    return await response.json();
   } catch (error) {
-    console.error("Gemini Vision Error:", error);
-    return { amount: "---", date: new Date().toISOString().split('T')[0], description: "تعذر التحليل" };
+    console.error(`Network or parsing error (${action}):`, error);
+    if (action === 'vision') {
+      return { amount: "---", date: new Date().toISOString().split('T')[0], description: "فشل الاتصال" };
+    }
+    return "حدث خطأ في الاتصال بالخادم.";
   }
+}
+
+export const callGeminiVision = async (base64Image, invoiceType) => {
+  // بنكلم الباك إند بتاعنا وبنبعتله الصورة عشان هو يحللها بأمان
+  return callOurBackend('vision', { base64Image, invoiceType });
 };
 
 export const callGeminiChat = async (prompt) => {
-  if (!GEMINI_API_KEY) return "الرجاء إضافة مفتاح API في الكود ليعمل الرد الذكي.";
-
-  try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: `أنت مساعد مالي ذكي باللغة العربية. جاوب باختصار واحترافية. السؤال: ${prompt}` }] }]
-      })
-    });
-    const data = await response.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || "عذراً، لم أستطع فهم ذلك.";
-  } catch (error) {
-    return "حدث خطأ في الاتصال بالذكاء الاصطناعي.";
-  }
+  // بنكلم الباك إند بتاعنا وبنبعتله السؤال عشان هو يرد عليه بأمان
+  const response = await callOurBackend('chat', { prompt });
+  // الباك إند بيرجع أوبجكت فيه خاصية اسمها text
+  return response.text || "عذراً، لم أستطع فهم ذلك.";
 };
 
 export const callGeminiAnalysis = async (invoicesList) => {
-  if (!GEMINI_API_KEY) return "الرجاء إضافة مفتاح API أولاً.";
-
-  try {
-    const prompt = `
-      قم بتحليل قائمة الفواتير التالية وقدم ملخصاً مالياً باللغة العربية (إجمالي المبيعات، إجمالي المشتريات، صافي الربح، ونصيحة قصيرة).
-      البيانات: ${JSON.stringify(invoicesList)}
-    `;
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-    });
-    const data = await response.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text || "لا يمكن تحليل البيانات حالياً.";
-  } catch (error) {
-    return "فشل التحليل المالي.";
-  }
+  // بنكلم الباك إند بتاعنا وبنبعتله لستة الفواتير عشان هو يحللها بأمان
+  const response = await callOurBackend('analysis', { invoicesList });
+  // الباك إند بيرجع أوبجكت فيه خاصية اسمها text
+  return response.text || "لا يمكن تحليل البيانات حالياً.";
 };

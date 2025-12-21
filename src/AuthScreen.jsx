@@ -1,12 +1,15 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Sparkles, Camera, Briefcase, User as UserIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next'; // Added this import
 
 const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
-    const arabCountries = [
-        { name: 'مصر', code: 'EG', key: '+20', flag: '🇪🇬', phoneLength: 10 },
-        { name: 'السعودية', code: 'SA', key: '+966', flag: '🇸🇦', phoneLength: 9 },
-        { name: 'الإمارات', code: 'AE', key: '+971', flag: '🇦🇪', phoneLength: 9 },
-    ];
+    const { t } = useTranslation(); // Added this line
+    // دي قائمة بالدول العربية عشان نستخدمها في اختيار رقم التليفون، ممكن نجيبها من API لو حبينا نخليها أعم.
+    const arabCountries = useMemo(() => ([ // Modified this line to use useMemo
+        { nameKey: 'country_egypt', code: 'EG', key: '+20', flag: '🇪🇬', phoneLength: 10 }, // Modified name to nameKey
+        { nameKey: 'country_saudi_arabia', code: 'SA', key: '+966', flag: '🇸🇦', phoneLength: 9 }, // Modified name to nameKey
+        { nameKey: 'country_united_arab_emirates', code: 'AE', key: '+971', flag: '🇦🇪', phoneLength: 9 }, // Modified name to nameKey
+    ]), [t]); // Added t as dependency
 
     const [isLogin, setIsLogin] = useState(true);
     const [accountType, setAccountType] = useState('company'); // 'company' or 'employee'
@@ -25,6 +28,8 @@ const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
     const handleRegister = (e) => {
         e.preventDefault();
         setError('');
+        // هنا بنعمل بعض التحقق الأولي على البيانات في الفرونت إند عشان نحسن تجربة المستخدم (UX).
+        // لكن التحقق الأهم لازم يحصل في الباك إند (backend) عشان الأمان.
         if (!name || !nickname || !email || !phone || !password || !confirmPassword || !profilePic) {
             setError('الرجاء ملء جميع الحقول وتحميل صورة شخصية.');
             return;
@@ -43,20 +48,33 @@ const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
             return;
         }
 
-        const isAdmin = users.length === 0;
-        const role = isAdmin ? 'manager' : 'employee';
+        // في نظام الـ SaaS، أول يوزر بيسجل في شركة جديدة بيكون هو الـ 'manager' بتاع الشركة دي.
+        // الـ tenant_id ده حاجة مهمة جدًا عشان نفصل بيانات كل شركة عن التانية في قاعدة البيانات (PostgreSQL).
+        // الـ backend هو اللي بيولد الـ tenant_id ده وبيحدده لليوزر الجديد.
+        const isAdmin = users.length === 0; // ده افتراضي للـ localStorage، في الحقيقة بيحدده الـ backend.
+        const role = isAdmin ? 'manager' : 'employee'; // الأدوار دي برضه بيتم إدارتها في الـ backend.
         const newUser = {
-            id: `user_${Date.now()}`,
+            id: `user_${Date.now()}`, // الـ ID ده لازم يتولد في الباك إند عشان نضمن إنه فريد.
             name, nickname, email, accountType,
             phone: `${country.key}${phone}`,
             profilePic, country: country.name,
             isEmailVerified: false, isPhoneVerified: false,
-            password, // In a real app, you'd hash this on the server
+            password, // مهم جدًا: هنا كلمة المرور بتتبعت زي ما هي!
+            // في التطبيق الحقيقي، لازم كلمة المرور دي يحصل لها "تجزئة" (hash) في الباك إند
+            // قبل ما تتخزن في قاعدة البيانات (PostgreSQL) عشان الأمان.
             isAdmin,
             role,
+            // tenant_id: 'auto_generated_by_backend', // ده المفروض الباك إند هو اللي يضيفه.
         };
 
-        // Add user to our fake DB and log them in
+        // **ربط الـ Backend:**
+        // هنا المفروض بنعمل طلب (API call) للـ backend (مثلاً: POST /api/register)
+        // وبنبعت فيه بيانات الـ newUser. الباك إند بيتحقق من البيانات، بيجزء كلمة المرور،
+        // بيولد ID جديد، وبيسجل اليوزر في قاعدة بيانات الـ PostgreSQL، وبيحدد له tenant_id.
+        // بعد التسجيل بنجاح، الباك إند بيرجع بيانات اليوزر ومعاها "توكن" (token)
+        // عشان يفضل متسجل دخوله (session management).
+
+        // حاليًا، بنضيف اليوزر للـ "قاعدة بيانات وهمية" (localStorage) وبنسجل دخوله.
         setUsers(prev => [...prev, newUser]);
         onLoginSuccess(newUser);
     };
@@ -68,7 +86,14 @@ const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
             setError('الرجاء إدخال البريد الإلكتروني وكلمة المرور.');
             return;
         }
-        // Find user in our fake DB
+        // **ربط الـ Backend:**
+        // هنا المفروض بنعمل طلب (API call) للـ backend (مثلاً: POST /api/login)
+        // وبنبعت فيه الـ email والـ password.
+        // الباك إند بيستقبل الطلب ده وبيتحقق من صحة بيانات الدخول (بيقارن كلمة المرور المدخلة بكلمة المرور المجزأة المخزنة في PostgreSQL).
+        // لو البيانات صحيحة، الباك إند بيرجع بيانات اليوزر ومعاها "توكن" (مثل JWT)
+        // التوكن ده مهم لإدارة الجلسة (session management) وللتأكد إن اليوزر مصرح له يوصل للبيانات بتاعته وبتاعة شركته (tenant_id).
+
+        // حاليًا، بنبحث عن اليوزر في "قاعدة البيانات الوهمية" (localStorage).
         const foundUser = users.find(u => u.email === email && u.password === password);
         if (foundUser) {
             onLoginSuccess(foundUser);
@@ -78,6 +103,9 @@ const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
     };
 
     const handlePasswordChange = (pass) => {
+        // التحقق من قوة كلمة المرور هنا في الفرونت إند بيحسن تجربة المستخدم (UX).
+        // لكن التحقق الحقيقي والأهم لازم يتم في الباك إند قبل تخزين كلمة المرور،
+        // وكمان الباك إند هو اللي بيعمل "تجزئة" (hash) لكلمة المرور عشان متتخزنش كنص صريح.
         const arabicRegex = /[\u0600-\u06FF]/;
         if (arabicRegex.test(pass)) {
             setError('كلمة المرور لا يمكن أن تحتوي على حروف عربية.');
@@ -98,6 +126,10 @@ const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
     const handleImageUpload = (e) => {
         const file = e.target.files[0];
         if (file) {
+            // في التطبيق الحقيقي:
+            // الصورة دي المفروض بتترفع على خدمة تخزين سحابية (زي AWS S3 أو أي خدمة تانية).
+            // بعد ما الصورة تترفع بنجاح، الخدمة دي بترجع لنا "رابط الصورة" (URL) ليها.
+            // الـ URL ده هو اللي بيتخزن في قاعدة بيانات الـ PostgreSQL، مش الصورة نفسها.
             const reader = new FileReader();
             reader.onloadend = () => setProfilePic(reader.result);
             reader.readAsDataURL(file);
@@ -119,7 +151,7 @@ const AuthScreen = ({ onLoginSuccess, users, setUsers }) => {
                             <div className="flex flex-col items-center">
                                 <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageUpload} className="hidden" />
                                 <div onClick={() => fileInputRef.current.click()} className="relative cursor-pointer group">
-                                    <img src={profilePic || 'https://via.placeholder.com/100'} alt="Profile" className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-md" />
+                                    <img src={profilePic || 'https://ui-avatars.com/api/?name=?&background=random'} alt="Profile" className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-md" />
                                     <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={24} className="text-white" /></div>
                                 </div>
                                 <label className="text-sm font-bold text-gray-600 block mt-2">الصورة الشخصية</label>

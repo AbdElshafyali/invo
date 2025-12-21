@@ -5,6 +5,9 @@ import { useSettings } from './SettingsContext';
 import StatCard from './components/StatCard';
 
 const DashboardPage = ({ employees, products, invoices }) => {
+  // صفحة لوحة التحكم دي بتستقبل بيانات الموظفين والمنتجات والفواتير كـ props.
+  // في التطبيق الحقيقي، البيانات دي كلها المفروض بتتجاب من الباك إند (PostgreSQL)
+  // عن طريق API calls، وبيتم فلترتها بناءً على الـ tenant_id بتاع الشركة اللي اليوزر تبعها.
   const { t } = useTranslation();
   const { currency } = useSettings();
 
@@ -76,7 +79,7 @@ const DashboardPage = ({ employees, products, invoices }) => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Invoices */}
+        {/* Recent Invoices - الفواتير الأخيرة: البيانات دي المفروض بتيجي من الباك إند (PostgreSQL) */}
         <div className="bg-white p-6 rounded-2xl shadow-md border">
           <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
             <FileText size={20} /> {t('latest_invoices')}
@@ -98,7 +101,7 @@ const DashboardPage = ({ employees, products, invoices }) => {
           )}
         </div>
 
-        {/* Employee Summary (simplified) */}
+        {/* Employee Summary (simplified) - ملخص الموظفين: برضه البيانات دي بتيجي من الباك إند (PostgreSQL) */}
         <div className="bg-white p-6 rounded-2xl shadow-md border">
           <h2 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
             <Users size={20} /> {t('employees_summary')}
@@ -120,7 +123,7 @@ const DashboardPage = ({ employees, products, invoices }) => {
               </ul>
             </div>
           ) : (
-            <p className="text-center text-gray-500 py-8">{t('no_employee_data')}</p>
+            <p className="text-center text-gray-500 py-8">{t('no_employees_found')}</p>
           )}
         </div>
       </div>

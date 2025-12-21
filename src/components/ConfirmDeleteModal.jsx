@@ -1,7 +1,9 @@
 import React from 'react';
 import { X, AlertTriangle } from 'lucide-react';
+import { useTranslation } from 'react-i18next'; // Added this import
 
 const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message }) => {
+  const { t } = useTranslation(); // Added this line
   if (!isOpen) return null;
 
   return (
@@ -19,11 +21,11 @@ const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message }) => {
           </div>
           <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-right flex-1">
             <h3 className="text-lg leading-6 font-bold text-gray-900" id="modal-title">
-              {title || 'تأكيد الحذف'}
+              {title || t('confirm_deletion_title')} {/* هنا العنوان بتاع رسالة التأكيد */}
             </h3>
             <div className="mt-2">
               <p className="text-sm text-gray-500">
-                {message || 'هل أنت متأكد من رغبتك في الحذف؟ لا يمكن التراجع عن هذا الإجراء.'}
+                {message || t('confirm_deletion_message')} {/* هنا الرسالة اللي بتوضح عملية الحذف */}
               </p>
             </div>
           </div>
@@ -35,14 +37,14 @@ const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, title, message }) => {
             className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 sm:w-auto sm:text-sm"
             onClick={onConfirm}
           >
-            حذف
+            {t('delete_button')}
           </button>
           <button
             type="button"
             className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:w-auto sm:text-sm"
             onClick={onClose}
           >
-            إلغاء
+            {t('cancel')}
           </button>
         </div>
       </div>

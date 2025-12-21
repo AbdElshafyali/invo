@@ -1,3 +1,7 @@
+// ده ملف الـ Context بتاع الإشعارات (Notifications).
+// المكون ده مسؤول عن عرض الإشعارات في الواجهة الأمامية لليوزر (زي رسالة "تم الحفظ بنجاح" أو "حدث خطأ").
+// هو مكون خاص بالـ UI (واجهة المستخدم) وملوش علاقة مباشرة بالباك إند في تخزين أو جلب البيانات،
+// لكنه بيعرض الرسايل اللي بتيجي نتيجة تفاعل الفرونت إند مع الباك إند.
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { CheckCircle, XCircle, Info, AlertTriangle, X } from 'lucide-react';

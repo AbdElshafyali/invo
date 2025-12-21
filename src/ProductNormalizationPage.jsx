@@ -3,18 +3,21 @@ import { useTranslation } from 'react-i18next';
 import { Tag, Check, Plus } from 'lucide-react';
 import { useLocalStorage } from './useLocalStorage';
 
-// Mock data for unrecognized items from invoices
-const mockUnrecognizedItems = [
-  { id: 1, name: 'جبنه استبولي', invoiceId: 'INV-001', addedAt: Date.now() },
-  { id: 2, name: 'لبن جاف', invoiceId: 'INV-002', addedAt: Date.now() - 1000 * 60 * 5 },
-  { id: 3, name: 'شاي ليبتون فتلة', invoiceId: 'INV-003', addedAt: Date.now() - 1000 * 60 * 10 },
-  { id: 4, name: 'مياة معدنية', invoiceId: 'INV-004', addedAt: Date.now() - 1000 * 60 * 15 },
-];
+// بيانات وهمية للعناصر غير المعروفة اللي جاية من الفواتير
+// في التطبيق الحقيقي، القائمة دي هتتجاب من الباك إند (PostgreSQL)
+// عن طريق API call، بعد ما الـ AI يحلل الفواتير ويطلع المنتجات اللي مش معروفة.
+const mockUnrecognizedItems = [];
 
 const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
+  // صفحة توحيد المنتجات دي بتستقبل بيانات المنتجات واليوزر الحالي كـ props.
+  // في التطبيق الحقيقي، قائمة الـ `unrecognizedItems` (العناصر غير المعروفة)
+  // والـ `products` (المنتجات المعروفة) كلها بتيجي من الباك إند (PostgreSQL)
+  // عن طريق API calls، وبيتم فلترتها بناءً على الـ tenant_id بتاع الشركة.
   const { t } = useTranslation();
   const [unrecognizedItems, setUnrecognizedItems] = useState(mockUnrecognizedItems);
   const [selectedProduct, setSelectedProduct] = useState({}); // { unrecognizedItemId: selectedProductId }
+  // سجل عمليات التوحيد ده المفروض يتخزن في الباك إند (PostgreSQL) عشان يبقى ثابت وممكن نرجعله.
+  // وفي التطبيق الحقيقي، بنجيبه من الباك إند وبنبعت له أي إضافة جديدة (API call).
   const [normalizationLogs, setNormalizationLogs] = useLocalStorage('normalization_logs_db', []);
 
   const handleSelectionChange = (unrecognizedItemId, selectedProductId) => {
@@ -25,6 +28,8 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
   };
 
   const addLog = (action, item, details) => {
+    // لما بنضيف سجل جديد، المفروض بنبعت السجل ده للباك إند (API call: POST /api/normalization-logs).
+    // الباك إند بيخزن السجل ده في PostgreSQL، وبيربطه باليوزر الحالي والـ tenant_id بتاع الشركة.
     const newLog = {
       logId: `log_${Date.now()}`,
       userId: currentUser.id,
@@ -42,22 +47,27 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
   const handleMapProduct = (unrecognizedItem) => {
     const targetProductId = selectedProduct[unrecognizedItem.id];
     if (!targetProductId) {
-      // In a real app, use a toast notification
-      alert(t('select_product_to_map_alert', 'Please select a product to map to.')); 
+      // في تطبيق حقيقي، بنستخدم تنبيه أحسن من alert()
+      alert(t('select_product_to_map_alert'));
       return;
     }
 
     const targetProduct = products.find(p => p.id === targetProductId);
 
     addLog('mapped', unrecognizedItem, { mappedTo: targetProduct.name });
-    
-    console.log(`Mapping '${unrecognizedItem.name}' to product '${targetProduct.name}'`);
+
+    // **ربط الـ Backend:**
+    // هنا المفروض بنعمل API call للباك إند (مثلاً: POST /api/product-normalization/map)
+    // بنبعت فيها الـ `unrecognizedItem.id` والـ `targetProductId` للباك إند.
+    // الباك إند بيحدث الربط ده في قاعدة بيانات الـ PostgreSQL، وبيشيل المنتج ده من قائمة المنتجات اللي محتاجة توحيد.
+    // كل ده بيتم مع التأكد من الـ tenant_id.
+    console.log(`ربط '${unrecognizedItem.name}' بالمنتج '${targetProduct.name}'`);
     setUnrecognizedItems(prev => prev.filter(item => item.id !== unrecognizedItem.id));
   };
 
   const handleCreateNewProduct = (unrecognizedItem) => {
     const newProduct = {
-      id: `prod_${Date.now()}`,
+      id: `prod_${Date.now()}`, // الـ ID ده مؤقت، المفروض الباك إند هو اللي يولده.
       name: unrecognizedItem.name,
       category: 'Uncategorized',
       stock: 0,
@@ -65,10 +75,16 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
     };
 
     addLog('created', unrecognizedItem, { createdProduct: newProduct.name });
-    
-    setProducts(prev => [...prev, newProduct]);
-    console.log(`Creating new product:`, newProduct);
 
+    // **ربط الـ Backend:**
+    // هنا المفروض بنعمل API call للباك إند (مثلاً: POST /api/products/create-from-normalization)
+    // بنبعت فيها بيانات الـ `newProduct` للباك إند.
+    // الباك إند بيضيف المنتج ده لجدول المنتجات في PostgreSQL، وبيولّد له ID حقيقي،
+    // وبيربطه بالـ tenant_id بتاع الشركة.
+    // بعدين بيشيل العنصر الأصلي من قائمة الـ `unrecognizedItems`.
+    console.log(`بنعمل منتج جديد:`, newProduct);
+
+    setProducts(prev => [...prev, newProduct]);
     setUnrecognizedItems(prev => prev.filter(item => item.id !== unrecognizedItem.id));
   };
 
@@ -76,9 +92,9 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
     <div className="p-4 md:p-8 flex-1 overflow-y-auto">
       <div className="max-w-4xl mx-auto">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-800 dark:text-white mb-2">{t('product_normalization')}</h1>
+          <h1 className="text-3xl font-bold text-gray-800 dark:text-white mb-2">{t('product_corrections')}</h1>
           <p className="text-gray-500 dark:text-gray-400">
-            {t('product_normalization_subtitle', 'Review unrecognized product names from invoices and map them to existing products or create new ones.')}
+            {t('product_corrections_subtitle')}
           </p>
         </div>
 
@@ -88,9 +104,9 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
               <div key={item.id} className="bg-white dark:bg-slate-800 p-4 rounded-lg shadow-md border border-gray-200 dark:border-slate-700 flex flex-col md:flex-row items-center gap-4">
                 <div className="flex-1">
                   <p className="font-bold text-lg text-blue-600 dark:text-blue-400">{item.name}</p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{t('from_invoice', 'From Invoice')}: {item.invoiceId}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">{t('from_invoice')}: {item.invoiceId}</p>
                 </div>
-                
+
                 <div className="w-full md:w-auto flex flex-col sm:flex-row gap-2">
                   <div className="flex-1">
                     <select
@@ -98,28 +114,28 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
                       onChange={(e) => handleSelectionChange(item.id, e.target.value)}
                       value={selectedProduct[item.id] || ''}
                     >
-                      <option value="" disabled>{t('select_existing_product', 'Select existing product...')}</option>
+                      <option value="" disabled>{t('select_existing_product')}</option>
                       {products.map(p => (
                         <option key={p.id} value={p.id}>{p.name}</option>
                       ))}
                     </select>
                   </div>
 
-                  <button 
+                  <button
                     onClick={() => handleMapProduct(item)}
                     disabled={!selectedProduct[item.id]}
                     className="flex items-center justify-center gap-2 p-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
                   >
                     <Tag size={16} />
-                    {t('map_product', 'Map')}
+                    {t('map_product')}
                   </button>
 
-                  <button 
+                  <button
                     onClick={() => handleCreateNewProduct(item)}
                     className="flex items-center justify-center gap-2 p-2 px-4 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
                   >
                     <Plus size={16} />
-                    {t('create_new', 'Create New')}
+                    {t('create_new')}
                   </button>
                 </div>
               </div>
@@ -128,8 +144,8 @@ const ProductNormalizationPage = ({ products, setProducts, currentUser }) => {
         ) : (
           <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-lg shadow-md">
             <Check size={48} className="mx-auto text-green-500" />
-            <h2 className="mt-4 text-xl font-semibold">{t('all_caught_up', 'All Caught Up!')}</h2>
-            <p className="mt-2 text-gray-500 dark:text-gray-400">{t('no_items_to_normalize', 'There are no new items to normalize at the moment.')}</p>
+            <h2 className="mt-4 text-xl font-semibold">{t('all_caught_up')}</h2>
+            <p className="mt-2 text-gray-500 dark:text-gray-400">{t('no_items_to_normalize')}</p>
           </div>
         )}
       </div>

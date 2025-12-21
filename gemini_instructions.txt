@@ -58,7 +58,7 @@ npm run dev
 git add .
 git commit -m "Feat: Use environment variables for API URL"
 git push
-cd D:\wepsit\invoice-app\my-invoice-app; npm run dev
+cd D:\wepsit\New folder (2)\invoice-app\invoice-app\my-invoice-app; npm run dev
 
 
 Gemini
@@ -111,3 +111,4 @@ Gemini
 git add -A
 git commit -m "Update my-invoice-app: latest changes"
 git push origin main
+npm run dev -- --host

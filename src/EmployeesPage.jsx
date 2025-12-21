@@ -1,18 +1,23 @@
 import React, { useState, useMemo } from 'react';
-import { Users, Trash2, DollarSign, Calendar, BarChart2, Filter, UserPlus, Pencil } from 'lucide-react';
+import { useNotification } from './components/NotificationContext';
+import { useTranslation } from 'react-i18next';
 import AddEmployeeModal from './components/AddEmployeeModal';
 import EditEmployeeModal from './components/EditEmployeeModal';
 import ConfirmDeleteModal from './components/ConfirmDeleteModal';
+import { UserPlus, Users, Pencil, Trash2, DollarSign, Calendar, BarChart2, Filter, ClipboardCheck } from 'lucide-react';
 import EmployeeDashboard from './components/EmployeeDashboard';
-import { useNotification } from './components/NotificationContext';
-import StatCard from './components/StatCard';
-import { useTranslation } from 'react-i18next';
-import { useSettings } from './SettingsContext';
-
-// Extracted Details View for clarity
-const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showNotification }) => {
+// دي صفحة تفاصيل الموظف، بتعرض بيانات موظف واحد بس.
+// البيانات دي بتيجي كـ `prop` من المكون الأب (`EmployeesPage`)،
+// وفي التطبيق الحقيقي، بيانات الموظف دي كلها المفروض بتكون جاية من الباك إند (PostgreSQL)
+// ومتربطة بالـ tenant_id بتاع الشركة.
+const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showNotification, normalizationLogs }) => {
   const { t } = useTranslation();
-  const { currency } = useSettings();
+  const { formatCurrency } = useSettings();
+
+  // هنا بنحسب عدد مرات التوحيد (mapped/created) اللي عملها الموظف ده.
+  const employeeNormalizationCount = normalizationLogs.filter(
+    log => log.userId === employee.id && (log.action === 'mapped' || log.action === 'created')
+  ).length;
 
   return (
     <div>
@@ -24,19 +29,23 @@ const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showN
         </div>
         <div className="text-left">
           <p className="text-sm text-gray-500">{t('expected_net_salary')}</p>
-          <p className="text-2xl font-bold text-green-600">{calculateNetSalary(employee).toLocaleString(undefined, { style: 'currency', currency })}</p>
+          <p className="text-2xl font-bold text-green-600">{formatCurrency(calculateNetSalary(employee))}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <StatCard icon={<DollarSign size={24} className="text-green-500"/>} label={t('base_salary')} value={`${employee.baseSalary.toLocaleString(undefined, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} color="bg-green-100" />
-        <StatCard icon={<Calendar size={24} className="text-blue-500"/>} label={t('total_advances')} value={`${(employee.transactions || []).filter(t=>t.type==='advance').reduce((s,t)=>s+t.amount,0).toLocaleString(undefined, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} color="bg-blue-100" />
-        <StatCard icon={<BarChart2 size={24} className="text-red-500"/>} label={t('total_deductions')} value={`${(employee.transactions || []).filter(t=>t.type==='deduction').reduce((s,t)=>s+t.amount,0).toLocaleString(undefined, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 })}`} color="bg-red-100" />
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-8">
+        <StatCard icon={<DollarSign size={24} className="text-green-500"/>} label={t('base_salary')} value={`${formatCurrency(employee.baseSalary)}`} color="bg-green-100" />
+        <StatCard icon={<Calendar size={24} className="text-blue-500"/>} label={t('total_advances')} value={`${formatCurrency((employee.transactions || []).filter(t=>t.type==='advance').reduce((s,t)=>s+t.amount,0))}`} color="bg-blue-100" />
+        <StatCard icon={<BarChart2 size={24} className="text-red-500"/>} label={t('total_deductions')} value={`${formatCurrency((employee.transactions || []).filter(t=>t.type==='deduction').reduce((s,t)=>s+t.amount,0))}`} color="bg-red-100" />
+        {/* New StatCard for Normalization Count */}
+        <StatCard icon={<ClipboardCheck size={24} className="text-purple-600"/>} label={t('product_normalization_count')} value={employeeNormalizationCount} color="bg-purple-100" />
       </div>
 
-      {/* Add Transaction Form */}
+      {/* Add Transaction Form - إضافة حركة مالية جديدة: */}
+      {/* أي حركة مالية (سلفة، خصم، مكافأة) المفروض بتتبعت للباك إند (API call) عشان تتخزن في PostgreSQL، */}
+      {/* وبتكون مربوطة بالموظف ده وبالشركة بتاعته (tenant_id). */}
       <div className="bg-white p-4 rounded-lg shadow-sm mb-6">
-        <h3 className="font-bold mb-3">{t('add_new_transaction')}</h3>
+        <h3 className="font-bold mb-3">{t('add_new_financial_transaction')}</h3>
         <form onSubmit={(e) => {
             e.preventDefault();
             const type = e.target.type.value;
@@ -45,7 +54,7 @@ const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showN
             const newErrors = [];
 
             if (isNaN(amount) || amount <= 0) {
-              newErrors.push(t('amount_must_be_positive'));
+              newErrors.push(t('amount_must_be_greater_than_zero'));
             }
             if (!description) {
               newErrors.push(t('description_is_required'));
@@ -55,6 +64,7 @@ const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showN
               showNotification(newErrors.join(' '), 'error');
               return;
             }
+            // هنا المفروض بنبعت الـ transaction الجديدة للباك إند عشان تتخزن في PostgreSQL
             onAddTransaction(employee.id, type, amount, description);
             e.target.reset();
             showNotification(t('transaction_added_successfully'), 'success');
@@ -64,15 +74,16 @@ const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showN
                 <option value="advance">{t('advance')}</option>
                 <option value="bonus">{t('bonus')}</option>
             </select>
-            <input type="number" name="amount" placeholder={t('amount')} className="w-full p-2 border rounded" required />
-            <input type="text" name="description" placeholder={t('description_reason')} className="w-full p-2 border rounded md:col-span-1" required />
-            <button type="submit" className="bg-blue-600 text-white p-2 rounded-lg hover:bg-blue-700 md:col-span-1">{t('add')}</button>
+            <input type="number" name="amount" placeholder={t('amount_placeholder')} className="w-full p-2 border rounded" required />
+            <input type="text" name="description" placeholder={t('description_or_reason_placeholder')} className="w-full p-2 border rounded md:col-span-1" required />
+            <button type="submit" className="bg-blue-600 text-white p-2 rounded-lg hover:bg-blue-700 md:col-span-1">{t('add_button')}</button>
         </form>
       </div>
 
-      {/* Transactions History */}
+      {/* Transactions History - سجل الحركات المالية: */}
+      {/* هنا بنعرض سجل الحركات المالية للموظف ده، والبيانات دي بتيجي من الباك إند (PostgreSQL). */}
       <div className="bg-white p-4 rounded-lg shadow-sm">
-        <h3 className="font-bold mb-3">{t('transactions_history')}</h3>
+        <h3 className="font-bold mb-3">{t('financial_transactions_log')}</h3>
         <div className="max-h-60 overflow-y-auto">
             <table className="w-full text-sm text-right">
                 <thead className="text-xs text-gray-700 uppercase bg-gray-50">
@@ -84,25 +95,25 @@ const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showN
                     </tr>
                 </thead>
                 <tbody>
-                    {(employee.transactions || []).slice().reverse().map(t => (
-                        <tr key={t.id} className="bg-white border-b hover:bg-gray-50">
-                            <td className="px-4 py-2">{new Date(t.date).toLocaleDateString()}</td>
+                    {(employee.transactions || []).slice().reverse().map(t_item => ( // Renamed t to t_item to avoid conflict with i18next t
+                        <tr key={t_item.id} className="bg-white border-b hover:bg-gray-50">
+                            <td className="px-4 py-2">{new Date(t_item.date).toLocaleDateString()}</td>
                             <td className="px-4 py-2">
                                 <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                                    t.type === 'bonus' ? 'bg-green-100 text-green-800' :
-                                    t.type === 'advance' ? 'bg-yellow-100 text-yellow-800' :
+                                    t_item.type === 'bonus' ? 'bg-green-100 text-green-800' :
+                                    t_item.type === 'advance' ? 'bg-yellow-100 text-yellow-800' :
                                     'bg-red-100 text-red-800'
                                 }`}>
-                                    {t(t.type)}
+                                    {t(t_item.type)}
                                 </span>
                             </td>
-                            <td className="px-4 py-2 font-mono">{t.amount.toLocaleString(undefined, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
-                            <td className="px-4 py-2">{t.description}</td>
+                            <td className="px-4 py-2 font-mono">{formatCurrency(t_item.amount)}</td>
+                            <td className="px-4 py-2">{t_item.description}</td>
                         </tr>
                     ))}
                 </tbody>
             </table>
-            {(employee.transactions || []).length === 0 && <p className="text-center text-gray-500 py-4">{t('no_transactions_yet')}</p>}
+            {(employee.transactions || []).length === 0 && <p className="text-center text-gray-500 py-4">{t('no_financial_transactions_yet')}</p>}
         </div>
       </div>
     </div>
@@ -110,7 +121,10 @@ const EmployeeDetails = ({ employee, calculateNetSalary, onAddTransaction, showN
 };
 
 
-const EmployeesPage = ({ employees, setEmployees }) => {
+const EmployeesPage = ({ employees, setEmployees, normalizationLogs }) => {
+  // صفحة إدارة الموظفين دي بتستقبل بيانات الموظفين كـ props.
+  // في التطبيق الحقيقي، البيانات دي كلها المفروض بتتجاب من الباك إند (PostgreSQL) عن طريق API calls،
+  // وبيتم فلترتها بناءً على الـ tenant_id بتاع الشركة اللي اليوزر تبعها عشان كل شركة تشوف موظفينها بس.
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false); // New state
   const [employeeToEdit, setEmployeeToEdit] = useState(null); // New state
@@ -131,6 +145,9 @@ const EmployeesPage = ({ employees, setEmployees }) => {
   , [employees, t]);
 
   const handleAddEmployee = (employeeData) => {
+    // لما بنضيف موظف جديد هنا، المفروض إن البيانات دي بتتبعت للباك إند (عن طريق API call: POST /api/employees).
+    // الباك إند بيخزن الموظف ده في قاعدة بيانات الـ PostgreSQL، وبيولد له ID فريد،
+    // وبيربطه بالـ tenant_id بتاع الشركة اللي اليوزر تبعها.
     setEmployees(prev => [...prev, employeeData]);
   };
 
@@ -140,6 +157,8 @@ const EmployeesPage = ({ employees, setEmployees }) => {
   };
 
   const confirmDelete = () => {
+    // لما بنمسح موظف، المفروض بنبعت طلب (API call: DELETE /api/employees/{id}) للباك إند.
+    // الباك إند بيحذف الموظف ده من قاعدة بيانات الـ PostgreSQL بعد التأكد إنه تابع للـ tenant_id بتاع اليوزر.
     setEmployees(prev => prev.filter(emp => emp.id !== employeeToDelete));
     if (selectedEmployee?.id === employeeToDelete) {
       setSelectedEmployee(null);
@@ -150,26 +169,30 @@ const EmployeesPage = ({ employees, setEmployees }) => {
   };
   
   const handleUpdateEmployee = (updatedEmployee) => {
+    // لما بنعدل بيانات موظف، المفروض بنبعت طلب (API call: PUT /api/employees/{id}) للباك إند.
+    // الباك إند بيحدث بيانات الموظف ده في قاعدة بيانات الـ PostgreSQL بعد التأكد إنه تابع للـ tenant_id بتاع اليوزر.
     setEmployees(prev => prev.map(emp => emp.id === updatedEmployee.id ? updatedEmployee : emp));
     if (selectedEmployee?.id === updatedEmployee.id) {
-      setSelectedEmployee(updatedEmployee); // Update selected employee if it's the one being edited
+      setSelectedEmployee(updatedEmployee); // بنحدّث بيانات الموظف اللي معموله select لو هو اللي اتعدّل
     }
     setIsEditModalOpen(false);
     setEmployeeToEdit(null);
-    showNotification(t('employee_updated_successfully'), 'success');
+    showNotification(t('employee_data_updated_successfully'), 'success');
   };
   
   const handleAddTransaction = (employeeId, type, amount, description) => {
     if (!amount || !description) return;
 
     const newTransaction = {
-      id: Date.now(),
+      id: Date.now(), // الـ ID ده المفروض يتولد في الباك إند
       date: new Date().toISOString(),
       type,
       amount: parseFloat(amount),
       description,
     };
 
+    // لما بنضيف حركة مالية، المفروض بنبعت طلب (API call: POST /api/employees/{employeeId}/transactions) للباك إند.
+    // الباك إند بيخزن الحركة دي في قاعدة بيانات الـ PostgreSQL، وبيربطها بالموظف وبالـ tenant_id بتاع الشركة.
     const updatedEmployees = employees.map(emp => 
       emp.id === employeeId 
         ? { ...emp, transactions: [...emp.transactions, newTransaction] }
@@ -177,7 +200,7 @@ const EmployeesPage = ({ employees, setEmployees }) => {
     );
     setEmployees(updatedEmployees);
 
-    // Update selected employee state as well to force re-render
+    // بنحدّث الـ state بتاع الموظف اللي معموله select عشان البيانات تظهر في الـ UI.
     if (selectedEmployee?.id === employeeId) {
       setSelectedEmployee(updatedEmployees.find(e => e.id === employeeId));
     }
@@ -206,11 +229,11 @@ const EmployeesPage = ({ employees, setEmployees }) => {
     if (!employee) return 0;
     const transactions = employee.transactions || [];
     const totalDeductions = transactions
-      .filter(t => t.type === 'deduction')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .filter(t_item => t_item.type === 'deduction')
+      .reduce((sum, t_item) => sum + t_item.amount, 0);
     const totalBonuses = transactions
-      .filter(t => t.type === 'bonus')
-      .reduce((sum, t) => sum + t.amount, 0);
+      .filter(t_item => t_item.type === 'bonus')
+      .reduce((sum, t_item) => sum + t_item.amount, 0);
     return employee.baseSalary + totalBonuses - totalDeductions;
   };
 
@@ -235,7 +258,7 @@ const EmployeesPage = ({ employees, setEmployees }) => {
         message={t('confirm_delete_employee_message')}
       />
 
-      {/* Employee List Panel */}
+      {/* Employee List Panel - لوحة قائمة الموظفين */}
       <div className="w-full lg:w-[400px] lg:border-l p-4 flex flex-col bg-white shadow-lg lg:shadow-none">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Users /> {t('employees_list')}</h2>
@@ -243,11 +266,11 @@ const EmployeesPage = ({ employees, setEmployees }) => {
             onClick={() => setIsAddModalOpen(true)}
             className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 flex items-center gap-2 transition-colors">
             <UserPlus size={18} />
-            {t('add')}
+            {t('add_new_employee')}
           </button>
         </div>
         
-        {/* Filter Section */}
+        {/* Filter Section - قسم الفلاتر */}
         <div className="border rounded-lg p-3 mb-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="relative sm:col-span-2">
@@ -255,7 +278,7 @@ const EmployeesPage = ({ employees, setEmployees }) => {
               <input 
                   type="text" 
                   name="searchTerm"
-                  placeholder={t('search')} 
+                  placeholder={t('search_by_name_email')} 
                   value={filters.searchTerm}
                   onChange={handleFilterChange}
                   className="w-full p-2 pr-10 border rounded-lg"
@@ -265,10 +288,10 @@ const EmployeesPage = ({ employees, setEmployees }) => {
               {departments.map(dept => <option key={dept} value={dept}>{dept}</option>)}
             </select>
             <select name="status" value={filters.status} onChange={handleFilterChange} className="w-full p-2 border rounded-lg bg-white">
-              <option value="All">{t('all_statuses', 'All Statuses')}</option>
-              <option value="Active">{t('active', 'Active')}</option>
-              <option value="On Leave">{t('on_leave', 'On Leave')}</option>
-              <option value="Terminated">{t('terminated', 'Terminated')}</option>
+              <option value="All">{t('all_statuses')}</option>
+              <option value="Active">{t('active')}</option>
+              <option value="On Leave">{t('on_leave')}</option>
+              <option value="Terminated">{t('terminated')}</option>
             </select>
           </div>
           <button 
@@ -320,7 +343,7 @@ const EmployeesPage = ({ employees, setEmployees }) => {
                           setIsEditModalOpen(true); 
                         }} 
                         className="text-gray-400 hover:text-blue-500 p-1 rounded-full hover:bg-blue-100"
-                        title={t('edit_employee')}
+                        title={t('edit_employee_data')}
                       >
                         <Pencil size={18} />
                       </button>
@@ -350,9 +373,10 @@ const EmployeesPage = ({ employees, setEmployees }) => {
             calculateNetSalary={calculateNetSalary}
             onAddTransaction={handleAddTransaction}
             showNotification={showNotification}
+            normalizationLogs={normalizationLogs}
           />
         ) : (
-          <EmployeeDashboard employees={employees} />
+          <EmployeeDashboard employees={employees} normalizationLogs={normalizationLogs} />
         )}
       </div>
     </div>
